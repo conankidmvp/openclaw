@@ -55,6 +55,7 @@ import {
   createChatPaneSendActions,
   dismissChatError,
   resolveChatPaneFollowUpMode,
+  waitsBehindQuestion,
 } from "./chat-pane-state.ts";
 import type { ChatProviderReviewOwner } from "./chat-provider-review-controller.tsx";
 import { createChatQuestionActions } from "./chat-question-actions.ts";
@@ -395,8 +396,18 @@ export class ChatPaneRuntime extends ChatPaneLayoutRender {
       selectedSession,
       this.context.runtimeConfig.state,
     );
-    state.chatFollowUpMode =
-      state.connected && !pendingControls.canSteerNow && mode === "steer" ? "followup" : mode;
+    const steersPastQuestion =
+      pendingControls.canSteerNow &&
+      waitsBehindQuestion(
+        mode,
+        conversationAttention.gatewayQuestionPrompts,
+        conversationAttention.gatewayQuestionSources,
+      );
+    state.chatFollowUpMode = steersPastQuestion
+      ? "steer"
+      : state.connected && !pendingControls.canSteerNow && mode === "steer"
+        ? "followup"
+        : mode;
     const props: ChatProps = {
       ...pendingControls,
       applicationContext: this.context,
@@ -479,6 +490,7 @@ export class ChatPaneRuntime extends ChatPaneLayoutRender {
         questionState: this.questionPromptState,
         sendActions: createChatPaneSendActions(state, {
           canSend: composerAvailability.canSend,
+          followUpMode: steersPastQuestion ? "steer" : undefined,
           modelRequiredReason: composerAvailability.modelRequiredReason,
           continueSession: catalogKey ? () => this.continueCatalogSession(catalogKey) : undefined,
           addSuggestion: suggestionViewer ? () => this.addCurrentSessionSuggestion() : undefined,
@@ -519,6 +531,7 @@ export class ChatPaneRuntime extends ChatPaneLayoutRender {
       runUsageById: catalog ? undefined : state.chatRunUsageById,
       sendShortcut: state.settings.chatSendShortcut,
       followUpMode: state.chatFollowUpMode,
+      steersPastQuestion,
       draft: state.chatMessage,
       draftSource: this.chatState.composerDraft,
       composerPredictions: {

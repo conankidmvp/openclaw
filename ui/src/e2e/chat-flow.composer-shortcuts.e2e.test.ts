@@ -15,6 +15,7 @@ import {
   requireString,
   waitForRequests,
 } from "./chat-flow.test-support.ts";
+import { questionRecord, showQuestion } from "./question-flow.test-support.ts";
 import { waitForCommittedComposerDraft } from "./settle.test-support.ts";
 
 const suite = createChatFlowE2eSuite();
@@ -344,7 +345,7 @@ suite.define(() => {
   });
 
   it.each(["queue", "steer", "collect"] as const)(
-    "explains and submits the opposite of %s with modified Enter",
+    "submits the opposite of %s with modified Enter and sends past an open question",
     async (followUpMode) => {
       const inheritsQueueMode = followUpMode === "collect";
       const runtimeConfig = { messages: { queue: { mode: followUpMode } } };
@@ -422,6 +423,19 @@ suite.define(() => {
         });
         expect(steerParams).not.toHaveProperty("expectedRunId");
         expect(steerParams).not.toHaveProperty("expectedLeafEntryId");
+
+        const request = {
+          ...questionRecord("open-question", { multiSelect: true }),
+          sessionKey: defaultSessionKey,
+        };
+        await showQuestion(page, gateway, request);
+        for (const [index, key] of ["Enter", "Control+Enter"].entries()) {
+          const message = `past the question with ${key}`;
+          await composer.fill(message);
+          await composer.press(key);
+          const pastSends = await waitForRequests(gateway, "chat.send", index + 3);
+          expect(pastSends[index + 2]?.params).toMatchObject({ message, queueMode: "steer" });
+        }
       }
     },
   );
